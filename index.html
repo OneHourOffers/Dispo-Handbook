@@ -752,6 +752,13 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
 .as-acq-btn { background:var(--surface); border:1px solid var(--border2); color:var(--text-sec); border-radius:var(--radius); padding:10px 18px; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:background 0.12s,border-color 0.12s,color 0.12s; }
 .as-acq-btn:hover { border-color:var(--accent); color:var(--text); }
 .as-acq-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.da-pa-ver { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+.da-pa-ver-lbl { font-size:12px; font-weight:600; color:var(--text-sec); margin-right:4px; }
+.as-ver-btn { background:var(--surface); border:1px solid var(--border2); color:var(--text-sec); border-radius:var(--radius); padding:8px 14px; font-family:inherit; font-size:12.5px; font-weight:600; cursor:pointer; text-align:left; line-height:1.3; transition:background 0.12s,border-color 0.12s,color 0.12s; }
+.as-ver-btn small { display:block; font-size:10.5px; font-weight:400; opacity:.8; }
+.as-ver-btn:hover { border-color:var(--accent); color:var(--text); }
+.as-ver-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.da-ac-badge { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.04em; padding:1px 7px; border-radius:999px; margin-left:6px; vertical-align:1px; background:var(--accent-light); color:var(--navy); border:1px solid var(--accent-border); }
 .as-snip { background: var(--accent-light); color: var(--accent); border: none; border-radius: 999px; padding: 5px 12px; font-family: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .as-snip:hover { background: var(--logo-teal); color: #fff; }
 .as-snip.on { background: var(--accent); color: #fff; }
@@ -897,7 +904,10 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
         <div class="da-grid">
           <div class="da-field">
             <label class="da-label" for="as-assignee">Assignee Name <span class="req">*</span></label>
-            <input class="da-input" id="as-assignee" name="assignee" type="text" autocomplete="off" placeholder="Full legal name of who's signing">
+            <div class="da-ac">
+              <input class="da-input" id="as-assignee" name="assignee" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Pick a past buyer — or type a full legal name">
+              <div class="da-ac-list" id="as-buyer-list" role="listbox"></div>
+            </div>
             <div class="da-err-msg">Enter the assignee's name.</div>
           </div>
           <div class="da-field">
@@ -988,7 +998,7 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
           </div>
 
           <div class="da-field full">
-            <label class="da-label" for="as-contract">Original Purchase Contract <span class="da-hint">optional &mdash; upload the signed agreement (PDF preferred)</span></label>
+            <label class="da-label" for="as-contract">Original Purchase Contract <span class="da-hint">pulled from DocuSign automatically when you pick a deal &mdash; or upload it here</span></label>
             <input type="file" id="as-contract" accept=".pdf,.doc,.docx,image/*" style="display:none">
             <div class="da-file-drop" id="as-file-drop">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -999,6 +1009,12 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
               <button type="button" class="da-file-remove" id="as-file-remove" aria-label="Remove file">&#10005;</button>
             </div>
             <div class="da-err-msg" id="as-file-err" style="display:block"></div>
+            <div class="da-pa-ver" id="as-pa-ver">
+              <span class="da-pa-ver-lbl">Copy that goes in the DocuSign assignment:</span>
+              <button type="button" class="as-ver-btn on" data-ver="redacted">Redacted<small>price, EMD &amp; seller hidden</small></button>
+              <button type="button" class="as-ver-btn" data-ver="unredacted">Unredacted<small>price &amp; EMD shown, seller hidden</small></button>
+            </div>
+            <input type="hidden" id="as-pa-version" name="paVersion" value="redacted">
           </div>
 
           <div class="da-field full">
@@ -1429,6 +1445,89 @@ function goSection(btn, id) {
   }
   add2.addEventListener('change', ()=> setSigner2(add2.checked));
 
+  /* === Redacted / Unredacted — which PA copy the script drops into the DocuSign draft === */
+  const verBtns = Array.from(document.querySelectorAll('#as-pa-ver .as-ver-btn'));
+  function setPaVersion(v){
+    el('as-pa-version').value = v;
+    verBtns.forEach(b => b.classList.toggle('on', b.dataset.ver === v));
+  }
+  verBtns.forEach(b => b.addEventListener('click', ()=> setPaVersion(b.dataset.ver)));
+
+  /* === Assignee Name = past closed buyers ===
+     Buyers on CLOSED Deal Tracker rows, with contact info from earlier assignments
+     sent through this form. Picking one fills name, email, LLC, phone (and the 2nd
+     signer if they had one). Everything stays editable; typing a new name still works. */
+  const buyerEl = el('as-assignee'), buyerList = el('as-buyer-list');
+  let BUYERS = null, buyerItems = [], buyerActive = -1, buyersPromise = null;
+  function loadBuyers(){
+    if(buyersPromise) return buyersPromise;
+    buyersPromise = fetch(ASSIGN_SCRIPT_URL + '?action=buyers', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(j => { BUYERS = (j && j.ok && Array.isArray(j.buyers)) ? j.buyers : []; })
+      .catch(e => { console.warn('[Dispo] buyer list failed:', e); BUYERS = []; buyersPromise = null; });
+    return buyersPromise;
+  }
+  const bEsc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function buyerClose(){ buyerList.classList.remove('show'); buyerList.innerHTML=''; buyerItems=[]; buyerActive=-1; buyerEl.setAttribute('aria-expanded','false'); }
+  function buyerShow(){
+    if(!BUYERS){
+      buyerList.innerHTML = '<div class="da-ac-item" style="opacity:.6;cursor:default">Loading past buyers…</div>';
+      buyerList.classList.add('show'); buyerEl.setAttribute('aria-expanded','true');
+      loadBuyers().then(()=>{ if(document.activeElement === buyerEl) buyerShow(); });
+      return;
+    }
+    const q = buyerEl.value.trim().toLowerCase();
+    buyerItems = BUYERS.filter(b => !q || [b.name, b.llc, b.email].some(x => String(x||'').toLowerCase().includes(q))).slice(0, 60);
+    buyerActive = -1;
+    if(!buyerItems.length){ buyerClose(); return; }
+    buyerList.innerHTML = buyerItems.map((b,i)=>{
+      const sub = [b.name ? b.llc : '', b.email, b.last ? 'last: ' + b.last : ''].filter(Boolean).map(bEsc).join(' &middot; ');
+      return '<div class="da-ac-item" role="option" data-i="'+i+'">' + bEsc(b.name || b.llc) +
+        '<span class="da-ac-badge">' + b.closed + ' closed</span>' +
+        (sub ? '<span class="da-ac-sub">' + sub + '</span>' : '') + '</div>';
+    }).join('');
+    buyerList.classList.add('show'); buyerEl.setAttribute('aria-expanded','true');
+    buyerList.querySelectorAll('.da-ac-item').forEach(node=>{
+      node.addEventListener('mousedown', e=>{ e.preventDefault(); buyerChoose(+node.dataset.i); });
+    });
+  }
+  function fillField(id, val){
+    const inp = el(id); if(!inp || !val) return;
+    inp.value = val;
+    inp.classList.remove('err'); const f = inp.closest('.da-field'); if(f) f.classList.remove('show-err');
+    inp.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+  function buyerChoose(i){
+    const b = buyerItems[i]; if(!b) return;
+    buyerClose();
+    if(b.name) fillField('as-assignee', b.name); else { buyerEl.value = ''; }
+    fillField('as-email', b.email);
+    fillField('as-llc',   b.llc);
+    fillField('as-phone', b.phone);
+    if(b.name2 && b.email2){
+      add2.checked = true; setSigner2(true);
+      fillField('as-assignee2', b.name2); fillField('as-email2', b.email2);
+    }
+    // jump to whatever is still blank
+    const next = ['as-assignee','as-email','as-llc','as-phone'].map(el).find(x => x && !x.value.trim());
+    if(next) next.focus();
+  }
+  buyerEl.addEventListener('focus', buyerShow);
+  buyerEl.addEventListener('input', e => { if(e.isTrusted) buyerShow(); });
+  buyerEl.addEventListener('blur', ()=> setTimeout(buyerClose, 120));
+  buyerEl.addEventListener('keydown', e=>{
+    if(!buyerList.classList.contains('show')) return;
+    const items = buyerList.querySelectorAll('.da-ac-item');
+    if(e.key==='ArrowDown'){ e.preventDefault(); buyerActive=Math.min(buyerActive+1, items.length-1); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); buyerActive=Math.max(buyerActive-1, 0); }
+    else if(e.key==='Enter' && buyerActive >= 0){ e.preventDefault(); buyerChoose(buyerActive); return; }
+    else if(e.key==='Escape'){ buyerClose(); return; }
+    else return;
+    items.forEach((n,idx)=>n.classList.toggle('active', idx===buyerActive));
+    if(items[buyerActive]) items[buyerActive].scrollIntoView({block:'nearest'});
+  });
+  if(ASSIGN_SCRIPT_URL) loadBuyers();   // warm the list in the background
+
   /* === Address = Deal Tracker picker (PROPERTY ADDRESS column) ===
      Lists the tracker's Need To Sell + Set To Close deals; typing filters by address,
      Sr. ACQ, or status. Picking a deal fills the address, Title Company and COE
@@ -1523,6 +1622,8 @@ function goSection(btn, id) {
       coe.dispatchEvent(new Event('change', {bubbles:true}));
       setSrc('as-coe', true);
     }
+    // Signed PA comes straight from DocuSign — no manual upload needed.
+    autoPullContract(r.full);
   }
   addrEl.addEventListener('focus', ()=> showList(addrEl.value.trim()));
   addrEl.addEventListener('click', ()=> showList(addrEl.value.trim()));
@@ -1616,6 +1717,7 @@ function goSection(btn, id) {
   function fmtSize(b){ return b < 1024*1024 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(1)+' MB'; }
 
   function clearContract(){
+    contractSrc = '';
     originalFile = null; unredactedBlob = null; redactedBlob = null; pickedName = ''; pickedType = ''; pickedRedacted = false;
     if(fileInput) fileInput.value = '';
     el('as-file-data').value = '';
@@ -1709,7 +1811,7 @@ function goSection(btn, id) {
         redactedBlob   = await redactContractPdf(f, BOXES_REDACTED);     // seller info + numbers hidden
         pickedRedacted = true;
         fileNameEl.innerHTML = escAttr(pickedName) + '  ·  ' + fmtSize(f.size) +
-          '  <span style="color:var(--coral);font-weight:600;">· unredacted (seller info hidden) + redacted copies will be emailed</span>';
+          '  <span style="color:var(--coral);font-weight:600;">· redacted copies ready</span>';
       } catch(err){
         console.warn('[Dispo] redaction failed:', err);
         fileNameEl.textContent = pickedName + '  ·  ' + fmtSize(f.size);
@@ -1722,7 +1824,50 @@ function goSection(btn, id) {
     }
   }
 
-  async function acceptContract(f){
+  /* === Auto-pull the signed PA from DocuSign ===
+     When a deal is picked, ask the Dispo Apps Script for the newest COMPLETED
+     "PA - [Street]" envelope and feed it through acceptContract() exactly like an
+     upload, so the same unredacted/redacted copies get built. A file the rep
+     drops in by hand always wins and is never overwritten. */
+  let contractSrc = '';   // '' | 'manual' | 'docusign'
+  let pullSeq = 0;
+  const dropTextEl = el('as-file-droptext');
+  const DROP_TEXT_DEFAULT = dropTextEl ? dropTextEl.innerHTML : '';
+  function b64ToFile(b64, name){
+    const bin = atob(b64), u = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new File([u], name, { type: 'application/pdf' });
+  }
+  async function autoPullContract(address){
+    if(!ASSIGN_SCRIPT_URL || !address || contractSrc === 'manual') return;
+    const seq = ++pullSeq;
+    if(contractSrc === 'docusign') clearContract();   // new deal picked — drop the previous deal's PA
+    contractSrc = '';
+    fileErr.textContent = '';
+    if(dropTextEl) dropTextEl.textContent = 'Pulling the signed PA from DocuSign…';
+    let j = null;
+    try{
+      const r = await fetch(ASSIGN_SCRIPT_URL + '?action=findPA&address=' + encodeURIComponent(address), { cache: 'no-store' });
+      j = await r.json();
+    }catch(e){ console.warn('[Dispo] PA lookup failed:', e); }
+    if(seq !== pullSeq || contractSrc === 'manual') return;   // another deal was picked, or the rep uploaded meanwhile
+    if(dropTextEl) dropTextEl.innerHTML = DROP_TEXT_DEFAULT;
+    if(!j || !j.ok || !j.data){
+      fileErr.textContent = (j && j.notFound)
+        ? 'No signed PA found in DocuSign for this address — upload it here.'
+        : 'Couldn\'t reach DocuSign for the PA — upload it here.';
+      return;
+    }
+    await acceptContract(b64ToFile(j.data, j.fileName || 'Purchase Agreement.pdf'), 'docusign');
+    if(seq !== pullSeq || contractSrc !== 'docusign') return;
+    const when = j.completed ? new Date(j.completed) : null;
+    fileNameEl.innerHTML = '<span style="color:var(--logo-teal);font-weight:600;">&#10003; Pulled from DocuSign' +
+      (when && !isNaN(when) ? ' (signed ' + (when.getMonth()+1) + '/' + when.getDate() + ')' : '') + '</span>  ·  ' + fileNameEl.innerHTML;
+  }
+
+  async function acceptContract(f, src){
+    contractSrc = f ? (src || 'manual') : '';
+    if(src !== 'docusign') pullSeq++;   // a manual pick cancels any lookup still in flight
     if(!f){ clearContract(); return; }
     if(f.size > MAX_FILE_MB*1024*1024){
       clearContract();
@@ -2021,6 +2166,7 @@ function goSection(btn, id) {
     form.reset();
     selectDefaultAcq();
     setSigner2(false);
+    setPaVersion('redacted');
     acClose();
     if(typeof tcClose === 'function') tcClose();
     if(typeof clearContract === 'function') clearContract();
