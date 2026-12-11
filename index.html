@@ -998,11 +998,11 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
           </div>
 
           <div class="da-field full">
-            <label class="da-label" for="as-contract">Original Purchase Contract <span class="da-hint">pulled from DocuSign automatically when you pick a deal &mdash; or upload it here</span></label>
+            <label class="da-label" for="as-contract">Original Purchase Contract <span class="da-hint" style="color:var(--logo-teal);font-weight:600;">no upload needed &mdash; pulled from DocuSign automatically</span></label>
             <input type="file" id="as-contract" accept=".pdf,.doc,.docx,image/*" style="display:none">
             <div class="da-file-drop" id="as-file-drop">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span id="as-file-droptext">Drag &amp; drop the original purchase contract here, or click to upload &mdash; a redacted copy is generated automatically</span>
+              <span id="as-file-droptext"><strong style="color:var(--text);font-weight:600;">Nothing to upload</strong> &mdash; pick a deal above and the signed PA is pulled from DocuSign and redacted for you. <span style="opacity:.75">Only drop a file here if the PA wasn't signed through DocuSign.</span></span>
             </div>
             <div class="da-file-chip" id="as-file-chip" style="display:none">
               <span class="da-file-name" id="as-file-name"></span>
