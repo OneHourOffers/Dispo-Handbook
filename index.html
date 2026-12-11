@@ -998,6 +998,11 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
           </div>
 
           <div class="da-field full">
+            <div class="da-pa-ver" style="margin:0 0 16px" id="as-pa-ver">
+              <span class="da-pa-ver-lbl">Copy that goes in the DocuSign assignment:</span>
+              <button type="button" class="as-ver-btn on" data-ver="redacted">Redacted<small>price, EMD &amp; seller hidden</small></button>
+              <button type="button" class="as-ver-btn" data-ver="unredacted">Unredacted<small>price &amp; EMD shown, seller hidden</small></button>
+            </div>
             <label class="da-label" for="as-contract">Original Purchase Contract <span class="da-hint" style="color:var(--logo-teal);font-weight:600;">no upload needed &mdash; pulled from DocuSign automatically</span></label>
             <input type="file" id="as-contract" accept=".pdf,.doc,.docx,image/*" style="display:none">
             <div class="da-file-drop" id="as-file-drop">
@@ -1009,11 +1014,6 @@ body { background: var(--bg); color: var(--text); font-family: "Archivo", sans-s
               <button type="button" class="da-file-remove" id="as-file-remove" aria-label="Remove file">&#10005;</button>
             </div>
             <div class="da-err-msg" id="as-file-err" style="display:block"></div>
-            <div class="da-pa-ver" id="as-pa-ver">
-              <span class="da-pa-ver-lbl">Copy that goes in the DocuSign assignment:</span>
-              <button type="button" class="as-ver-btn on" data-ver="redacted">Redacted<small>price, EMD &amp; seller hidden</small></button>
-              <button type="button" class="as-ver-btn" data-ver="unredacted">Unredacted<small>price &amp; EMD shown, seller hidden</small></button>
-            </div>
             <input type="hidden" id="as-pa-version" name="paVersion" value="redacted">
           </div>
 
